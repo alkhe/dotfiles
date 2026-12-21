@@ -36,6 +36,9 @@ alias nv=$EDITOR
 ### Git
 alias git-update-submodules='git submodule foreach git pull origin master'
 
+### Disable Node TypeScript Warning
+export NODE_OPTIONS="--disable-warning=ExperimentalWarning"
+
 ### Prompt
 
 # styles
@@ -95,5 +98,5 @@ trap '[[ -t 1 ]] && tput sgr0' DEBUG
 unset reset bold
 unset -f co
 
-export PATH=~/.local/bin:$PATH
+[ -f ~/.paths ] && source ~/.paths
 
