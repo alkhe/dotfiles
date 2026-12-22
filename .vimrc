@@ -34,13 +34,16 @@ endif
 "            :call dein#recache_runtimepath()
 " ============================================================================
 
-" Fetch dein itself on a fresh machine.
+" Fetch dein itself on a fresh machine (a second or two; the rest of the
+" plugins install in the background, below).
 let s:dein_base = expand('~/.vim/bundles')
 let s:dein_dir = s:dein_base . '/repos/github.com/Shougo/dein.vim'
 if !isdirectory(s:dein_dir)
-  execute '!git clone https://github.com/Shougo/dein.vim' shellescape(s:dein_dir, 1)
+  echo 'Installing dein.vim...'
+  let s:out = system('git clone --quiet https://github.com/Shougo/dein.vim '
+        \ . shellescape(s:dein_dir))
   if v:shell_error
-    echoerr 'Could not clone dein.vim into ' . s:dein_dir
+    echoerr 'Could not clone dein.vim: ' . s:out
     finish
   endif
 endif
@@ -61,7 +64,7 @@ call dein#add('christoomey/vim-tmux-navigator')   " move across vim splits and t
 
 " Code intelligence: coc talks to language servers, ALE runs linters/fixers
 " and displays every problem, including coc's.
-call dein#add('neoclide/coc.nvim', { 'rev': 'master', 'build': 'yarn install --frozen-lockfile' })
+call dein#add('neoclide/coc.nvim', { 'rev': 'release' })
 call dein#add('dense-analysis/ale')
 
 " Neovim only
@@ -92,10 +95,42 @@ endif
 
 call dein#end()
 
-" Install plugins added above on next start.
-if dein#check_install()
-  call dein#install()
+" Vim and Neovim each keep their own merged plugin cache, built after an
+" install; when the other editor did the installing, build this one's now.
+if !dein#check_install()
+      \ && empty(glob(dein#util#_get_runtime_path() . '/*', 1, 1))
+  call dein#recache_runtimepath()
 endif
+
+" Install plugins added above in the background once the editor is up: an
+" install started during startup blocks it until done. They load on the next
+" start; settings below skip plugins that aren't there yet.
+let g:dein#install_progress_type = 'floating'
+function! s:InstallPlugins() abort
+  call dein#install()
+  call timer_start(500, function('s:InstallDone'), {'repeat': -1})
+endfunction
+function! s:InstallDone(timer) abort
+  if !empty(dein#install#_get_context())   " still installing
+    return
+  endif
+  call timer_stop(a:timer)
+  let failed = dein#get_failed_plugins()
+  if empty(failed)
+    echomsg 'Plugins installed. Restart to load them.'
+  else
+    echohl ErrorMsg
+    echomsg 'Plugins failed to install: ' . join(failed, ', ')
+          \ . '. See :messages; retry with :call dein#install()'
+    echohl None
+  endif
+endfunction
+augroup vimrc_dein
+  autocmd!
+  if dein#check_install()
+    autocmd VimEnter * ++once call s:InstallPlugins()
+  endif
+augroup END
 
 filetype plugin indent on
 syntax enable
@@ -111,8 +146,9 @@ if has('nvim')
   let g:loaded_node_provider = 0
   let g:loaded_perl_provider = 0
 
-  lua require('snacks').setup({})
-  lua require('claudecode').setup({})
+  " (pcall: skip plugins that aren't installed yet.)
+  lua local ok, m = pcall(require, 'snacks'); if ok then m.setup({}) end
+  lua local ok, m = pcall(require, 'claudecode'); if ok then m.setup({}) end
 
   " :ClaudeCode shows the file it was opened from in Claude's native
   " "[In <file>]" indicator. The plugin only reports the cursor when it moves,
@@ -120,7 +156,8 @@ if has('nvim')
   " file; this re-sends the file's cursor/selection shortly after Claude
   " reports it is ready (its "ide_connected" notification).
   lua << trim EOF
-    local claudecode = require('claudecode')
+    local ok, claudecode = pcall(require, 'claudecode')
+    if not ok then return end
     local terminal = require('claudecode.terminal')
     local selection = require('claudecode.selection')
     local server = require('claudecode.server.init')
@@ -278,7 +315,10 @@ augroup vimrc_colors
 augroup END
 
 let g:airline_theme = 'onedark'
-colorscheme onedark
+try
+  colorscheme onedark
+catch /^Vim\%((\a\+)\)\=:E185:/   " not installed yet
+endtry
 " highlight Pmenu guibg=#d7e5dc gui=NONE    " lighter coc popup
 
 " ============================================================================
