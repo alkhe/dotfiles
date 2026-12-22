@@ -34,10 +34,20 @@ endif
 "            :call dein#recache_runtimepath()
 " ============================================================================
 
-set runtimepath+=~/.vim/bundles/repos/github.com/Shougo/dein.vim
+" Fetch dein itself on a fresh machine.
+let s:dein_base = expand('~/.vim/bundles')
+let s:dein_dir = s:dein_base . '/repos/github.com/Shougo/dein.vim'
+if !isdirectory(s:dein_dir)
+  execute '!git clone https://github.com/Shougo/dein.vim' shellescape(s:dein_dir, 1)
+  if v:shell_error
+    echoerr 'Could not clone dein.vim into ' . s:dein_dir
+    finish
+  endif
+endif
+execute 'set runtimepath^=' . fnameescape(s:dein_dir)
 
-call dein#begin('~/.vim/bundles')
-call dein#add('~/.vim/bundles/repos/github.com/Shougo/dein.vim')
+call dein#begin(s:dein_base)
+call dein#add(s:dein_dir)
 
 " Editing
 call dein#add('tpope/vim-rsi')                    " readline keys in insert/cmdline
