@@ -67,12 +67,6 @@ call dein#add('christoomey/vim-tmux-navigator')   " move across vim splits and t
 call dein#add('neoclide/coc.nvim', { 'rev': 'release' })
 call dein#add('dense-analysis/ale')
 
-" Neovim only
-if has('nvim')
-  call dein#add('folke/snacks.nvim')              " UI helpers; claudecode uses its terminal
-  call dein#add('coder/claudecode.nvim')          " Claude Code integration
-endif
-
 " Per project: uncomment while needed.
 " call dein#add('nvim-treesitter/nvim-treesitter')
 " call dein#add('github/copilot.vim')
@@ -145,57 +139,6 @@ if has('nvim')
   let g:loaded_ruby_provider = 0
   let g:loaded_node_provider = 0
   let g:loaded_perl_provider = 0
-
-  " (pcall: skip plugins that aren't installed yet.)
-  lua local ok, m = pcall(require, 'snacks'); if ok then m.setup({}) end
-  lua local ok, m = pcall(require, 'claudecode'); if ok then m.setup({}) end
-
-  " :ClaudeCode shows the file it was opened from in Claude's native
-  " "[In <file>]" indicator. The plugin only reports the cursor when it moves,
-  " so a freshly launched Claude would see nothing until you returned to the
-  " file; this re-sends the file's cursor/selection shortly after Claude
-  " reports it is ready (its "ide_connected" notification).
-  lua << trim EOF
-    local ok, claudecode = pcall(require, 'claudecode')
-    if not ok then return end
-    local terminal = require('claudecode.terminal')
-    local selection = require('claudecode.selection')
-    local server = require('claudecode.server.init')
-    local pending, on_ready
-
-    local function send_pending()
-      if pending then selection.send_selection_update(pending) end
-      pending = nil
-    end
-
-    -- (Re)install the hook; the plugin rebuilds its handlers if its server restarts.
-    local function hook_ready()
-      local handlers = server.state.handlers
-      if not handlers or (on_ready and handlers.ide_connected == on_ready) then return end
-      local previous = handlers.ide_connected
-      on_ready = function(client, params)
-        if previous then previous(client, params) end
-        -- Claude ignores selections sent the instant it connects; 100ms
-        -- was reliable in testing, 200ms leaves margin.
-        vim.defer_fn(send_pending, 200)
-      end
-      handlers.ide_connected = on_ready
-    end
-
-    vim.api.nvim_create_user_command('ClaudeCode', function(opts)
-      local from_file = vim.bo.buftype == '' and vim.api.nvim_buf_get_name(0) ~= ''
-      if from_file then
-        -- Connected: sends now if the file/cursor changed. Otherwise: keep it
-        -- for when Claude is ready.
-        selection.update_selection()
-        if not claudecode.is_claude_connected() then
-          pending = selection.get_latest_selection()
-          hook_ready()
-        end
-      end
-      terminal.simple_toggle({}, opts.args ~= '' and opts.args or nil)
-    end, { nargs = '*', force = true, desc = 'Toggle Claude Code; show it the current file' })
-  EOF
 endif
 
 " coc: language servers (completion, hover, go-to, rename, code actions).
